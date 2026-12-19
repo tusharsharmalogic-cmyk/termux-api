@@ -75,6 +75,21 @@ jobs:
           fi
           echo "checksums-sha256.txt:"$'\n```\n'"$(cat "$APK_DIR_PATH/checksums-sha256.txt")"$'\n```'
 
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          KEY_ALIAS="$(keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD 2>/dev/null | grep PrivateKeyEntry | head -n 1 | cut -d, -f1)"
+          echo "Using alias: $KEY_ALIAS"
+          APKSIGNER="$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n 1)"
+          APK="$APK_DIR_PATH/${APK_BASENAME_PREFIX}.apk"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
+          (cd "$APK_DIR_PATH"; sha256sum "${APK_BASENAME_PREFIX}.apk" > checksums-sha256.txt)
+          rm -f "$RUNNER_TEMP/release.jks"
+
       - name: Upload files to action
         uses: actions/upload-artifact@v7
         with:
