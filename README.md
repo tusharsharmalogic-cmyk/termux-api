@@ -9,7 +9,7 @@ When developing or packaging, note that this app needs to be signed with the sam
 key as the main Termux app for permissions to work (only the main Termux app are
 allowed to call the API methods in this app).
 
-## Installation
+## Installation⚙️
 
 Latest version is `v0.54.1`.
 
