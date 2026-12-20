@@ -21,6 +21,28 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --stacktrace
 
+      - name: Sign APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "b64 length: ${#KEYSTORE_BASE64}, password length: ${#KEYSTORE_PASSWORD}"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD > "$RUNNER_TEMP/list.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/list.txt"
+          KEY_ALIAS="$(grep -E 'PrivateKeyEntry|keyEntry' "$RUNNER_TEMP/list.txt" | head -n 1 | cut -d, -f1)"
+          if [ -z "$KEY_ALIAS" ]; then
+            echo "Alias not found in keystore"
+            exit 1
+          fi
+          echo "Using alias: $KEY_ALIAS"
+          APKSIGNER="$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n 1)"
+          for APK in app/build/outputs/apk/debug/*.apk; do
+            "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD "$APK"
+            "$APKSIGNER" verify --print-certs "$APK" | head -n 3
+          done
+          rm -f "$RUNNER_TEMP/release.jks"
+
       - uses: actions/upload-artifact@v4
         with:
           name: termux-api-debug-apk
